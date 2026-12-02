@@ -18,23 +18,48 @@ class AdminUserSeeder extends Seeder
             throw new RuntimeException('Add admin@antimalaria.com to ANTIMALARIA_ADMIN_EMAILS before seeding the administrator.');
         }
 
+        $configuredPassword = config('resistance-assessment.admin_password');
+
+        if ($configuredPassword !== null && $configuredPassword !== '') {
+            if (! is_string($configuredPassword) || mb_strlen($configuredPassword) < 12) {
+                throw new RuntimeException('ANTIMALARIA_ADMIN_PASSWORD must be at least 12 characters.');
+            }
+        } else {
+            $configuredPassword = null;
+        }
+
         $output = $this->command->getOutput();
 
-        if (User::query()->where('email', self::ADMIN_EMAIL)->exists()) {
-            $output->writeln('Admin account already exists; its password and verification status were not changed.');
+        $admin = User::query()->where('email', self::ADMIN_EMAIL)->first();
+
+        if ($admin !== null) {
+            if ($configuredPassword !== null && ! Hash::check($configuredPassword, $admin->password)) {
+                $admin->password = Hash::make($configuredPassword);
+                $admin->save();
+
+                $output->writeln('Admin password updated from ANTIMALARIA_ADMIN_PASSWORD.');
+            } else {
+                $output->writeln('Admin account already exists; its password and verification status were not changed.');
+            }
 
             return;
         }
 
-        $temporaryPassword = bin2hex(random_bytes(24));
+        $password = $configuredPassword ?? bin2hex(random_bytes(24));
 
         $admin = new User;
         $admin->name = 'Antimalaria Administrator';
         $admin->email = self::ADMIN_EMAIL;
         $admin->email_verified_at = Carbon::now();
-        $admin->password = Hash::make($temporaryPassword);
+        $admin->password = Hash::make($password);
         $admin->save();
 
-        $output->writeln('TEMPORARY_ADMIN_PASSWORD='.$temporaryPassword);
+        if ($configuredPassword !== null) {
+            $output->writeln('Admin account created using ANTIMALARIA_ADMIN_PASSWORD; the password was not printed.');
+
+            return;
+        }
+
+        $output->writeln('TEMPORARY_ADMIN_PASSWORD='.$password);
     }
 }

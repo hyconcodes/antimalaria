@@ -2,9 +2,29 @@
 
 use App\Enums\RuleStatus;
 use App\Models\AssessmentRule;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Route;
 
 Route::view('/', 'welcome')->name('home');
+
+Route::get('/seed', function (Request $request) {
+    $configuredToken = config('resistance-assessment.seed_token');
+    $providedToken = $request->query('token');
+
+    if (! is_string($configuredToken) || $configuredToken === ''
+        || ! is_string($providedToken) || ! hash_equals($configuredToken, $providedToken)) {
+        abort(404);
+    }
+
+    try {
+        Artisan::call('db:seed');
+    } catch (Throwable $exception) {
+        return response('Seeding failed: '.$exception->getMessage(), 500, ['Content-Type' => 'text/plain; charset=UTF-8']);
+    }
+
+    return response(Artisan::output(), 200, ['Content-Type' => 'text/plain; charset=UTF-8']);
+})->middleware('throttle:3,1')->name('seed');
 
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('dashboard', function () {
